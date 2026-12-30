@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>064 건축 3D 투어 v3 MAX — 9100×11000 실사 블렌더 인터랙티브 뷰어</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #f2ede5; font-family: 'Pretendard', 'Malgun Gothic', -apple-system, sans-serif; color: #1f2328; user-select: none; }
+    #canvas-wrap { position: fixed; inset: 0; }
+
+    /* Loading Overlay */
+    #loader {
+      position: fixed; inset: 0; z-index: 90;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: linear-gradient(145deg, #f6f2eb, #ebe4d8);
+      transition: opacity 0.45s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .loader-title { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: #1b222c; }
+    .loader-sub { font-size: 13px; color: #5c6573; }
+    .bar-bg { width: 280px; height: 8px; border-radius: 99px; background: rgba(0,0,0,0.09); overflow: hidden; }
+    #bar-fill { width: 8%; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #c9894b, #e0a76a); transition: width 0.2s ease; }
+
+    /* Top Header & Controls */
+    #topbar {
+      position: fixed; top: 14px; left: 14px; right: 14px; z-index: 30;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      pointer-events: none;
+    }
+    .glass-card {
+      pointer-events: auto;
+      background: rgba(255, 253, 249, 0.86);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(30, 35, 42, 0.10);
+      border-radius: 14px;
+      box-shadow: 0 8px 28px rgba(24, 28, 35, 0.09);
+      padding: 8px 12px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .brand { display: flex; flex-direction: column; padding: 2px 6px; }
+    .brand b { font-size: 14px; font-weight: 800; color: #18202a; letter-spacing: -0.02em; }
+    .brand span { font-size: 11px; color: #67707d; }
+
+    .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    button.pill {
+      border: 1px solid rgba(25, 32, 42, 0.12);
+      background: rgba(255, 255, 255, 0.9);
+      color: #262e38;
+      font-size: 12.5px; font-weight: 700;
+      padding: 7px 11px; border-radius: 10px;
+      cursor: pointer; transition: all 0.18s ease;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    button.pill:hover { background: #1e2733; color: #fff; border-color: #1e2733; transform: translateY(-1px); }
+    button.pill.active { background: #c57e3c; color: #fff; border-color: #c57e3c; box-shadow: 0 4px 12px rgba(197, 126, 60, 0.32); }
+    button.pill.accent { background: #1f2b3a; color: #fff; border-color: #1f2b3a; }
+    button.pill.accent:hover { background: #c57e3c; border-color: #c57e3c; }
+
+    /* Bottom Dock: Camera Presets + Easy Walk Controls */
+    #bottom-dock {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 30;
+      max-width: calc(100vw - 28px);
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      pointer-events: none;
+    }
+    .hint-chip {
+      pointer-events: auto;
+      background: rgba(24, 30, 38, 0.78);
+      color: #f4f1ea;
+      font-size: 12px; font-weight: 500;
+      padding: 6px 14px; border-radius: 99px;
+      backdrop-filter: blur(8px);
+      white-space: nowrap;
+    }
+
+    /* Easy On-Screen Walk Pad (right bottom) */
+    #walk-pad {
+      position: fixed; right: 18px; bottom: 88px; z-index: 30;
+      display: grid; grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(3, 42px); gap: 5px;
+      background: rgba(255, 253, 249, 0.82); backdrop-filter: blur(10px);
+      padding: 8px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.09);
+      box-shadow: 0 8px 24px rgba(0,0,0,0.10);
+    }
+    .wbtn {
+      border: 1px solid rgba(0,0,0,0.10); border-radius: 10px;
+      background: #fff; color: #222a35; font-size: 15px; font-weight: 800;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    .wbtn:active, .wbtn.pressed { background: #c57e3c; color: #fff; }
+    .wbtn.empty { visibility: hidden; pointer-events: none; }
+
+    /* Cycles 2K Gallery Lightbox Modal */
+    #gallery-modal {
+      position: fixed; inset: 0; z-index: 100;
+      background: rgba(15, 19, 25, 0.88); backdrop-filter: blur(10px);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; gap: 14px;
+    }
+    #gallery-modal.open { display: flex; }
+    #gal-img { max-width: 88vw; max-height: 74vh; border-radius: 14px; box-shadow: 0 18px 50px rgba(0,0,0,0.55); border: 2px solid rgba(255,255,255,0.14); }
+    .gal-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+    .gal-caption { color: #f4efe7; font-size: 15px; font-weight: 700; }
+
+    /* Floating Room Labels Toggleable */
+    #room-legend {
+      position: fixed; left: 16px; bottom: 88px; z-index: 25;
+      background: rgba(255, 253, 249, 0.85); backdrop-filter: blur(12px);
+      border: 1px solid rgba(0,0,0,0.09); border-radius: 14px; padding: 10px 13px;
+      font-size: 11.5px; line-height: 1.65; color: #363f4b;
+      box-shadow: 0 6px 22px rgba(0,0,0,0.08);
+    }
+    #room-legend b { color: #161c24; font-size: 12px; display: block; margin-bottom: 4px; }
+    @media (max-width: 820px) {
+      #room-legend { display: none; }
+      .hint-chip { font-size: 11px; padding: 5px 10px; }
+    }
+  </style>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="loader">
+    <div class="loader-title">🏛️ 064 건축 3D 실사 투어 v3 MAX 로딩 중...</div>
+    <div class="bar-bg"><div id="bar-fill"></div></div>
+    <div class="loader-sub" id="loader-txt">블렌더 5.3 실사 가구 · 헤링본 원목 · 테라조 3D 모델 불러오는 중</div>
+  </div>
+
+  <!-- Top Controls -->
+  <div id="topbar">
+    <div class="glass-card">
+      <div class="brand">
+        <b>🏛️ PPT 도면 9100×11000 · 블렌더 3D 웹 투어</b>
+        <span>마우스 드래그 360° 회전 · 휠 확대 · WASD 직접 산책</span>
+      </div>
+    </div>
+
+    <div class="glass-card btn-row">
+      <button class="pill active" id="btn-ceil">🏠 천장 열림 (컷어웨이)</button>
+      <button class="pill" id="btn-walk">🚶 1인칭 걷기</button>
+      <button class="pill" id="btn-mood">☀️ 오후 햇살</button>
+      <button class="pill accent" id="btn-gallery">📸 2K 사이클즈 실사 5장 보기</button>
+    </div>
+  </div>
+
+  <!-- Left Quick Spec Card -->
+  <div id="room-legend">
+    <b>📐 실측 공간 구성 (9.1m × 11.0m)</b>
+    • 전면 9.1m 통유리 + 2×1m 유리 방풍실<br/>
+    • 중앙 6.0m 투명 유리 파티션<br/>
+    • 좌측 상담존 (책상 2 · 의자 2 · 선반)<br/>
+    • 우측 13인 회의실 (루버 아트월 · 액자)<br/>
+    • 화장실 (테라조 · LED 거울 · 세면대)<br/>
+    • 임원실 (가죽 체어 · 크레덴자) + 창고 2
+  </div>
+
+  <!-- On-Screen Easy Walk D-Pad -->
+  <div id="walk-pad" title="누르고 있으면 걸어 다닙니다 (키보드 WASD / 방향키 동일)">
+    <button class="wbtn empty"></button>
+    <button class="wbtn" data-dir="fwd">▲</button>
+    <button class="wbtn empty"></button>
+    <button class="wbtn" data-dir="left">◀</button>
+    <button class="wbtn" data-dir="center" title="시점 초기화">◎</button>
+    <button class="wbtn" data-dir="right">▶</button>
+    <button class="wbtn empty"></button>
+    <button class="wbtn" data-dir="back">▼</button>
+    <button class="wbtn empty"></button>
+  </div>
+
+  <!-- Bottom Camera Presets Dock -->
+  <div id="bottom-dock">
+    <div class="hint-chip" id="hint-txt">💡 왼쪽 드래그: 360° 회전 · 휠: 줌 · 오른쪽 드래그: 이동 · WASD / 방향키: 실내 산책</div>
+    <div class="glass-card btn-row" id="cam-bar">
+      <button class="pill active" data-cam="iso">① 3D 조감도</button>
+      <button class="pill" data-cam="top">② 1:1 탑뷰 평면</button>
+      <button class="pill" data-cam="conf">③ 13인 회의실</button>
+      <button class="pill" data-cam="front">④ 유리파티션 전면</button>
+      <button class="pill" data-cam="office">⑤ 임원실</button>
+      <button class="pill" data-cam="restroom">⑥ 화장실</button>
+      <button class="pill" data-cam="entrance">⑦ 정문 입장</button>
+    </div>
+  </div>
+
+  <!-- 2K Cycles Master Photos Lightbox -->
+  <div id="gallery-modal">
+    <div class="gal-caption" id="gal-caption">01. 메인 13인 회의실 투시도 (Blender 5.3 Cycles 2K)</div>
+    <img id="gal-img" src="gallery/01_conference.jpg" alt="Cycles 2K" />
+    <div class="gal-bar">
+      <button class="pill active" data-gal="0">01 회의실</button>
+      <button class="pill" data-gal="1">02 유리파티션</button>
+      <button class="pill" data-gal="2">03 임원실</button>
+      <button class="pill" data-gal="3">04 3D 조감도</button>
+      <button class="pill" data-gal="4">05 탑뷰 평면</button>
+      <button class="pill accent" id="gal-close">✕ 3D 뷰어로 돌아가기</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf3eee6);
+
+    // Realistic PBR interior reflections via RoomEnvironment PMREM
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.65;
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.08, 160);
+    camera.position.set(14.2, 12.6, 7.0);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(4.55, 0.65, -5.15);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.065;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.minDistance = 0.4;
+    controls.maxDistance = 36;
+    controls.update();
+
+    // Infinite warm cream architectural studio paper floor (receives long soft diagonal shadow!)
+    const studioGeo = new THREE.PlaneGeometry(140, 140);
+    const studioMat = new THREE.MeshStandardMaterial({ color: 0xf4efe7, roughness: 0.92, metalness: 0.0 });
+    const studioFloor = new THREE.Mesh(studioGeo, studioMat);
+    studioFloor.rotation.x = -Math.PI / 2;
+    studioFloor.position.set(4.55, -0.265, -5.50);
+    studioFloor.receiveShadow = true;
+    scene.add(studioFloor);
+
+    // Lighting Rig (3 Switchable Moods!)
+    const hemi = new THREE.HemisphereLight(0xfffaf2, 0xd8cfc2, 0.85);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xffe8c8, 2.55);
+    sun.position.set(14.0, 16.5, 11.5);
+    sun.target.position.set(4.55, 0.5, -5.5);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -12;
+    sun.shadow.camera.right = 12;
+    sun.shadow.camera.top = 12;
+    sun.shadow.camera.bottom = -12;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 45;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.025;
+    scene.add(sun);
+    scene.add(sun.target);
+
+    // Subtle interior architectural warm accent lights (Conference, Office, Restroom, Left Zone)
+    const interiorLights = [];
+    const lightSpecs = [
+      [7.05, 2.35, -1.6, 2.4, 7.5],
+      [7.05, 2.35, -3.5, 2.4, 7.5],
+      [7.05, 2.35, -4.9, 2.0, 7.0],
+      [1.80, 2.45, -3.4, 2.2, 7.0],
+      [7.60, 2.45, -7.5, 2.6, 6.0],
+      [1.40, 2.30, -7.1, 2.2, 5.5],
+      [1.55, 2.35, -9.6, 1.8, 5.5],
+      [7.55, 2.35, -10.2, 1.6, 5.0],
+    ];
+    for (const [x, y, z, intensity, dist] of lightSpecs) {
+      const pl = new THREE.PointLight(0xffdfb8, intensity, dist, 1.6);
+      pl.position.set(x, y, z);
+      scene.add(pl);
+      interiorLights.push(pl);
+    }
+
+    // State
+    let ceilingOpen = true;
+    let walkMode = false;
+    let moodIdx = 0;
+    const ceilNodes = [];
+    const cutcapNodes = [];
+
+    function applyCeilingState(open) {
+      ceilingOpen = open;
+      for (const n of ceilNodes) n.visible = !open;
+      for (const n of cutcapNodes) n.visible = open;
+      const btn = document.getElementById('btn-ceil');
+      btn.textContent = open ? '🏠 천장 열림 (컷어웨이)' : '🏢 천장 덮임 (실내 모드)';
+      btn.classList.toggle('active', open);
+    }
+
+    // Load Optimized Blender 5.3 GLB (Draco compressed!)
+    const draco = new DRACOLoader();
+    draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+    const loader = new GLTFLoader();
+    loader.setDRACOLoader(draco);
+
+    const barFill = document.getElementById('bar-fill');
+    const loaderTxt = document.getElementById('loader-txt');
+
+    loader.load(
+      'captain_ppt_9100x11000_max_v3.glb?v=3',
+      (gltf) => {
+        const root = gltf.scene;
+        root.traverse((obj) => {
+          if (obj.name.startsWith('CEIL_')) ceilNodes.push(obj);
+          if (obj.name.startsWith('CUTCAP_')) cutcapNodes.push(obj);
+
+          if (obj.isMesh) {
+            const m = obj.material;
+            const mname = (m && m.name) ? m.name : '';
+            if (mname.includes('Glass') || obj.name.includes('Glass_') || obj.name.includes('Door_Vest_')) {
+              if (obj.name.includes('_Pane') || (obj.name.includes('Door_Vest_') && obj.name.includes('_Leaf'))) {
+                obj.material = new THREE.MeshPhysicalMaterial({
+                  color: 0xdff2f7,
+                  roughness: 0.05,
+                  metalness: 0.05,
+                  transparent: true,
+                  opacity: 0.18,
+                  reflectivity: 0.85,
+                  depthWrite: false,
+                  side: THREE.DoubleSide,
+                });
+                obj.castShadow = false;
+                obj.receiveShadow = false;
+              } else {
+                obj.castShadow = true;
+                obj.receiveShadow = true;
+              }
+            } else {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+              if (m && m.map) {
+                m.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+              }
+            }
+          }
+        });
+
+        scene.add(root);
+        applyCeilingState(true);
+        barFill.style.width = '100%';
+        setTimeout(() => document.getElementById('loader').classList.add('hidden'), 260);
+      },
+      (xhr) => {
+        if (xhr.total > 0) {
+          const pct = Math.min(96, Math.round((xhr.loaded / xhr.total) * 100));
+          barFill.style.width = pct + '%';
+          loaderTxt.textContent = `실사 3D 모델 다운로드 중... ${pct}% (${(xhr.loaded / 1048576).toFixed(1)} MB)`;
+        }
+      },
+      (err) => {
+        console.error(err);
+        loaderTxt.textContent = '로딩 오류: ' + err.message;
+      }
+    );
+
+    // Smooth Cinematic Camera Transitions (Exact Blender -> Three.js coordinates!)
+    const PRESETS = {
+      iso:      { pos: [14.2, 12.6, 7.0],   tgt: [4.55, 0.65, -5.15], fov: 42, ceilOpen: true,  walk: false },
+      top:      { pos: [4.55, 19.5, -4.60], tgt: [4.55, 0.0, -4.85],  fov: 38, ceilOpen: true,  walk: false },
+      conf:     { pos: [5.42, 1.48, -1.18], tgt: [7.22, 1.32, -5.55], fov: 56, ceilOpen: false, walk: true  },
+      front:    { pos: [2.15, 1.48, -0.48], tgt: [3.85, 1.28, -5.20], fov: 58, ceilOpen: false, walk: true  },
+      office:   { pos: [6.38, 1.42, -6.48], tgt: [7.88, 1.15, -8.25], fov: 55, ceilOpen: false, walk: true  },
+      restroom: { pos: [2.58, 1.46, -6.05], tgt: [1.05, 1.12, -7.85], fov: 56, ceilOpen: false, walk: true  },
+      entrance: { pos: [4.55, 1.54, 2.25],  tgt: [4.55, 1.35, -4.50], fov: 54, ceilOpen: false, walk: true  },
+    };
+
+    let animState = null;
+    function flyTo(key) {
+      const p = PRESETS[key];
+      if (!p) return;
+      applyCeilingState(p.ceilOpen);
+      setWalkMode(p.walk, false);
+      animState = {
+        t0: performance.now(),
+        dur: 850,
+        p0: camera.position.clone(),
+        p1: new THREE.Vector3(...p.pos),
+        t0v: controls.target.clone(),
+        t1v: new THREE.Vector3(...p.tgt),
+        f0: camera.fov,
+        f1: p.fov,
+      };
+      document.querySelectorAll('#cam-bar .pill').forEach(b => b.classList.toggle('active', b.dataset.cam === key));
+    }
+
+    function setWalkMode(on, moveInside = true) {
+      walkMode = on;
+      const btn = document.getElementById('btn-walk');
+      btn.classList.toggle('active', on);
+      btn.textContent = on ? '🚶 걷기 모드 ON' : '🚶 1인칭 걷기';
+      if (on) {
+        controls.maxPolarAngle = Math.PI * 0.72;
+        if (moveInside) {
+          applyCeilingState(false);
+          flyTo('entrance');
+        }
+      } else {
+        controls.maxPolarAngle = Math.PI * 0.495;
+      }
+    }
+
+    // Mood Switcher
+    const MOODS = [
+      { label: '☀️ 오후 햇살', bg: 0xf3eee6, floor: 0xf4efe7, sunCol: 0xffe8c8, sunInt: 2.55, sunPos: [14, 16.5, 11.5], hemiInt: 0.85, envInt: 0.65, ptMult: 1.0, exp: 1.05 },
+      { label: '🌤️ 맑은 스튜디오', bg: 0xf7f8fa, floor: 0xf8f8f8, sunCol: 0xffffff, sunInt: 2.20, sunPos: [10, 20, 9], hemiInt: 1.15, envInt: 0.85, ptMult: 0.75, exp: 1.02 },
+      { label: '🌙 저녁 무드등', bg: 0x1a202b, floor: 0x262d3a, sunCol: 0x7b98c4, sunInt: 0.55, sunPos: [-10, 14, 12], hemiInt: 0.35, envInt: 0.25, ptMult: 2.6, exp: 1.12 },
+    ];
+    function applyMood(idx) {
+      moodIdx = idx % MOODS.length;
+      const m = MOODS[moodIdx];
+      scene.background.setHex(m.bg);
+      studioMat.color.setHex(m.floor);
+      sun.color.setHex(m.sunCol);
+      sun.intensity = m.sunInt;
+      sun.position.set(...m.sunPos);
+      hemi.intensity = m.hemiInt;
+      scene.environmentIntensity = m.envInt;
+      renderer.toneMappingExposure = m.exp;
+      interiorLights.forEach((pl, i) => pl.intensity = lightSpecs[i][3] * m.ptMult);
+      document.getElementById('btn-mood').textContent = m.label;
+    }
+
+    // Bind UI buttons
+    document.getElementById('btn-ceil').onclick = () => applyCeilingState(!ceilingOpen);
+    document.getElementById('btn-walk').onclick = () => setWalkMode(!walkMode, true);
+    document.getElementById('btn-mood').onclick = () => applyMood(moodIdx + 1);
+    document.querySelectorAll('#cam-bar .pill').forEach(b => {
+      b.onclick = () => flyTo(b.dataset.cam);
+    });
+
+    // Keyboard + On-Screen Walk Pad Movement
+    const keys = { fwd: false, back: false, left: false, right: false };
+    window.addEventListener('keydown', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') keys.fwd = true;
+      if (k === 's' || e.key === 'ArrowDown') keys.back = true;
+      if (k === 'a' || e.key === 'ArrowLeft') keys.left = true;
+      if (k === 'd' || e.key === 'ArrowRight') keys.right = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.key.toLowerCase();
+      if (k === 'w' || e.key === 'ArrowUp') keys.fwd = false;
+      if (k === 's' || e.key === 'ArrowDown') keys.back = false;
+      if (k === 'a' || e.key === 'ArrowLeft') keys.left = false;
+      if (k === 'd' || e.key === 'ArrowRight') keys.right = false;
+    });
+    document.querySelectorAll('.wbtn[data-dir]').forEach(btn => {
+      const dir = btn.dataset.dir;
+      if (dir === 'center') {
+        btn.onclick = () => flyTo('iso');
+        return;
+      }
+      const down = (e) => { e.preventDefault(); keys[dir] = true; btn.classList.add('pressed'); };
+      const up = () => { keys[dir] = false; btn.classList.remove('pressed'); };
+      btn.addEventListener('pointerdown', down);
+      window.addEventListener('pointerup', up);
+      btn.addEventListener('pointerleave', up);
+    });
+
+    // 2K Cycles Gallery Lightbox
+    const GALLERY = [
+      ['gallery/01_conference.jpg', '01. 메인 13인 회의실 아이레벨 실사 (Blender 5.3 Cycles 2K)'],
+      ['gallery/02_partition.jpg', '02. 좌측 상담존 → 6m 유리파티션 실사 (Blender 5.3 Cycles 2K)'],
+      ['gallery/03_office.jpg', '03. 프라이빗 임원실 디테일 실사 (Blender 5.3 Cycles 2K)'],
+      ['gallery/04_cutaway.jpg', '04. 3D 컷어웨이 스튜디오 조감도 (Blender 5.3 Cycles 2K)'],
+      ['gallery/05_topview.jpg', '05. 1:1 탑뷰 평면 실사 렌더링 (Blender 5.3 Cycles 2K)'],
+    ];
+    const galModal = document.getElementById('gallery-modal');
+    const galImg = document.getElementById('gal-img');
+    const galCap = document.getElementById('gal-caption');
+    function showGal(i) {
+      galImg.src = GALLERY[i][0];
+      galCap.textContent = GALLERY[i][1];
+      document.querySelectorAll('[data-gal]').forEach(b => b.classList.toggle('active', Number(b.dataset.gal) === i));
+    }
+    document.getElementById('btn-gallery').onclick = () => { showGal(0); galModal.classList.add('open'); };
+    document.getElementById('gal-close').onclick = () => galModal.classList.remove('open');
+    document.querySelectorAll('[data-gal]').forEach(b => { b.onclick = () => showGal(Number(b.dataset.gal)); });
+
+    // Main Render Loop
+    const fwdVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (animState) {
+        const u = Math.min(1, (now - animState.t0) / animState.dur);
+        const ease = 1 - Math.pow(1 - u, 3);
+        camera.position.lerpVectors(animState.p0, animState.p1, ease);
+        controls.target.lerpVectors(animState.t0v, animState.t1v, ease);
+        camera.fov = animState.f0 + (animState.f1 - animState.f0) * ease;
+        camera.updateProjectionMatrix();
+        if (u >= 1) animState = null;
+      }
+
+      if (keys.fwd || keys.back || keys.left || keys.right) {
+        animState = null;
+        camera.getWorldDirection(fwdVec);
+        fwdVec.y = 0;
+        if (fwdVec.lengthSq() > 0.0001) fwdVec.normalize();
+        rightVec.crossVectors(fwdVec, camera.up).normalize();
+        const speed = (camera.position.y > 4 ? 7.5 : 3.2) * dt;
+        const delta = new THREE.Vector3();
+        if (keys.fwd) delta.addScaledVector(fwdVec, speed);
+        if (keys.back) delta.addScaledVector(fwdVec, -speed);
+        if (keys.right) delta.addScaledVector(rightVec, speed);
+        if (keys.left) delta.addScaledVector(rightVec, -speed);
+        camera.position.add(delta);
+        controls.target.add(delta);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
